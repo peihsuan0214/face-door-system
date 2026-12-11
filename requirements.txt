@@ -1,0 +1,9 @@
+setuptools<81
+dlib-bin
+face_recognition_models
+opencv-python
+numpy
+pillow
+flask
+scikit-learn
+matplotlib

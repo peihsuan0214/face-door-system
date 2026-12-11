@@ -1,0 +1,18 @@
+# 機密：LINE 金鑰、管理員密碼雜湊（請複製 config.example.json 成 config.json 自行填寫）
+config.json
+
+# 個人生物特徵資料：住戶照片、臉部編碼、防偽訓練資料與模型
+images/
+faces_encoding.dat
+dataset/
+antispoof_model.pkl
+
+# 執行時產生的紀錄與陌生人快照
+access_log.csv
+static/snapshots/
+reports/
+
+# Python / 虛擬環境
+venv/
+__pycache__/
+*.pyc

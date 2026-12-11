@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理員登入｜刷臉門禁系統</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #0f1419; color: #e6edf3;
+         font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+  form { width: min(360px, 90vw); background: #1a2129; border: 1px solid #2a333d;
+         border-radius: 16px; padding: 32px 28px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.sub { color: #8b98a5; margin: 0 0 22px; font-size: 14px; }
+  label { display: block; font-size: 14px; color: #8b98a5; margin: 14px 0 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 9px;
+          border: 1px solid #2a333d; background: #0f1419; color: #e6edf3; font-size: 16px; }
+  input:focus { outline: none; border-color: #3b82f6; }
+  button { width: 100%; margin-top: 22px; padding: 12px; border: 0; border-radius: 9px;
+           background: #3b82f6; color: white; font-size: 16px; cursor: pointer; font-family: inherit; }
+  button:hover { background: #2563eb; }
+  .err { background: rgba(239,68,68,.15); color: #fca5a5; padding: 10px 12px; border-radius: 9px; font-size: 14px; }
+  a { color: #8b98a5; font-size: 14px; display: block; text-align: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<form method="post">
+  <h1>🔑 管理員登入</h1>
+  <p class="sub">登入後可註冊新住戶、更換照片、移除住戶</p>
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  <label>帳號</label>
+  <input name="username" autocomplete="username" required autofocus>
+  <label>密碼</label>
+  <input name="password" type="password" autocomplete="current-password" required>
+  <button type="submit">登入</button>
+  <a href="/">← 回門禁畫面</a>
+</form>
+</body>
+</html>

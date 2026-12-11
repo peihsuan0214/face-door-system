@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>住戶管理｜刷臉門禁系統</title>
+<style>
+  :root { --bg: #0f1419; --panel: #1a2129; --line: #2a333d; --text: #e6edf3; --muted: #8b98a5;
+          --ok: #22c55e; --bad: #ef4444; --blue: #3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 22px; margin: 0; }
+  header a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 15px; }
+  header a:hover { color: var(--text); }
+  main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
+         gap: 20px; padding: 20px 28px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .panel h2 { font-size: 17px; margin: 0 0 4px; }
+  .panel .hint { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  #video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 4/3; object-fit: cover; }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  input { flex: 1; padding: 11px 12px; border-radius: 9px; border: 1px solid var(--line);
+          background: var(--bg); color: var(--text); font-size: 16px; font-family: inherit; }
+  input:focus { outline: none; border-color: var(--blue); }
+  button { padding: 11px 18px; border: 0; border-radius: 9px; cursor: pointer; font-size: 15px; font-family: inherit; }
+  .primary { background: var(--blue); color: white; }
+  .primary:disabled { opacity: .5; cursor: wait; }
+  .danger { background: transparent; color: #fca5a5; border: 1px solid rgba(239,68,68,.4); padding: 6px 12px; font-size: 13px; }
+  .danger:hover { background: rgba(239,68,68,.15); }
+  #msg { margin-top: 12px; padding: 10px 12px; border-radius: 9px; display: none; }
+  #msg.ok { display: block; background: rgba(34,197,94,.15); color: #86efac; }
+  #msg.bad { display: block; background: rgba(239,68,68,.15); color: #fca5a5; }
+  ul.tips { color: var(--muted); font-size: 13px; padding-left: 18px; margin: 14px 0 0; line-height: 1.7; }
+  .people { display: flex; flex-direction: column; gap: 10px; }
+  .person { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; background: var(--bg); }
+  .person img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+  .person .name { flex: 1; font-size: 16px; }
+  .empty { color: var(--muted); }
+  .badge { font-size: 13px; color: #fcd34d; background: rgba(245,158,11,.12); padding: 6px 10px; border-radius: 8px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>👤 住戶管理</h1>
+  <nav><a href="/">門禁畫面</a><a href="/admin/logout">登出</a></nav>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>註冊新住戶</h2>
+    <p class="hint">請新住戶正對鏡頭，輸入姓名後按「拍照註冊」</p>
+    <div class="badge">🛠 管理模式：此頁開著時暫停門禁判斷（不開門、不出活體題目、不跳警告、不推播），關閉此頁約 5 秒後恢復</div>
+    <img id="video" alt="Webcam">
+    <div class="row">
+      <input id="name" placeholder="住戶姓名，例如：王小明" maxlength="20">
+      <button class="primary" id="btn">📸 拍照註冊</button>
+    </div>
+    <div id="msg"></div>
+    <ul class="tips">
+      <li>畫面中只能有 1 張臉；正面、光線充足、不戴口罩帽子</li>
+      <li>輸入已存在的姓名 = 更換該住戶的照片</li>
+      <li>註冊完立即生效，不用重新啟動程式</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>目前住戶 <span id="count" style="color:var(--muted);font-weight:normal"></span></h2>
+    <p class="hint">移除的照片會搬到 images\_removed，不會真的刪掉</p>
+    <div class="people" id="people"><div class="empty">載入中…</div></div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  // 每個分頁一個編號，定時回報「我還開著」；全部分頁關閉後伺服器就關鏡頭
+  const CID = Math.random().toString(36).slice(2);
+  $("video").src = "/video_feed?cid=" + CID;
+  window.addEventListener("pagehide", () => navigator.sendBeacon("/api/leave?cid=" + CID));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) $("video").src = "/video_feed?cid=" + CID + "&t=" + Date.now();
+  });
+
+  function showMsg(ok, text) { $("msg").className = ok ? "ok" : "bad"; $("msg").textContent = text; }
+
+  async function loadPeople() {
+    const r = await fetch("/admin/api/residents?cid=" + CID);
+    if (r.status === 401) { location.href = "/admin/login"; return; }
+    const list = await r.json();
+    $("count").textContent = `（${list.length} 人）`;
+    $("people").innerHTML = list.length ? list.map(p => `
+      <div class="person">
+        <img src="/admin/photo/${encodeURIComponent(p.filename)}?t=${Date.now()}" alt="">
+        <div class="name"></div>
+        <button class="danger" data-name="">移除</button>
+      </div>`).join("") : '<div class="empty">尚無住戶，請在左邊註冊</div>';
+    // 用 textContent 填姓名，避免特殊字元被當成 HTML
+    document.querySelectorAll(".person").forEach((el, i) => {
+      el.querySelector(".name").textContent = list[i].name;
+      el.querySelector("button").onclick = () => removePerson(list[i].name);
+    });
+  }
+
+  async function register() {
+    const name = $("name").value.trim();
+    if (!name) { showMsg(false, "請先輸入姓名"); return; }
+    $("btn").disabled = true; $("btn").textContent = "處理中…";
+    try {
+      const r = await fetch("/admin/api/register", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }) });
+      const d = await r.json();
+      showMsg(d.ok, (d.ok ? "✅ " : "❌ ") + d.msg);
+      if (d.ok) { $("name").value = ""; loadPeople(); }
+    } catch (e) { showMsg(false, "❌ 連線失敗，程式是否還在執行？"); }
+    $("btn").disabled = false; $("btn").textContent = "📸 拍照註冊";
+  }
+
+  async function removePerson(name) {
+    if (!confirm(`確定要移除住戶「${name}」嗎？移除後他將無法刷臉開門。`)) return;
+    const r = await fetch("/admin/api/remove", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }) });
+    const d = await r.json();
+    showMsg(d.ok, (d.ok ? "✅ " : "❌ ") + d.msg);
+    loadPeople();
+  }
+
+  $("btn").onclick = register;
+  $("name").addEventListener("keydown", e => { if (e.key === "Enter") register(); });
+  loadPeople();
+  setInterval(() => fetch("/admin/api/residents?cid=" + CID), 2000);   // 告訴伺服器管理員還在線
+</script>
+</body>
+</html>

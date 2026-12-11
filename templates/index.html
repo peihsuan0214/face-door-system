@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>刷臉門禁系統</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #1a2129; --line: #2a333d; --text: #e6edf3; --muted: #8b98a5;
+    --ok: #22c55e; --bad: #ef4444; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: 2px; }
+  #clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+         gap: 20px; padding: 20px 28px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .panel h2 { font-size: 15px; color: var(--muted); margin: 0 0 12px; font-weight: normal; }
+  #video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 4/3; object-fit: cover; }
+
+  #door { text-align: center; padding: 22px 10px; border-radius: 12px; transition: background .3s; }
+  #door .icon { font-size: 54px; line-height: 1; }
+  #door .label { font-size: 26px; font-weight: bold; margin-top: 8px; }
+  #door .sub { color: rgba(255,255,255,.8); margin-top: 4px; min-height: 1.3em; }
+  #door.locked { background: #2b3440; }
+  #door.open { background: #166534; }
+  #door.checking { background: #9a5b00; }
+
+  .fails { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; background: #2b3440; border: 1px solid var(--line); }
+  .dot.on { background: var(--bad); border-color: var(--bad); }
+  .line-state { margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  td.t { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tag { padding: 2px 8px; border-radius: 99px; font-size: 12px; white-space: nowrap; }
+  .tag.ok { background: rgba(34,197,94,.15); color: var(--ok); }
+  .tag.bad { background: rgba(239,68,68,.15); color: var(--bad); }
+  .tag.info { background: rgba(59,130,246,.15); color: #93c5fd; }
+
+  /* 跳出訊息 */
+  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none;
+             align-items: center; justify-content: center; z-index: 10; }
+  #overlay.show { display: flex; }
+  #modal { width: min(440px, 90vw); border-radius: 18px; padding: 28px; text-align: center;
+           animation: pop .25s ease-out; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #modal.success { background: #14532d; border: 2px solid var(--ok); }
+  #modal.fail    { background: #5c1a1a; border: 2px solid var(--bad); }
+  #modal.alert   { background: #7f1d1d; border: 2px solid #fca5a5; animation: pop .25s, shake .5s .25s; }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #modal .icon { font-size: 60px; }
+  #modal h3 { font-size: 24px; margin: 8px 0; }
+  #modal p { margin: 0; font-size: 17px; }
+  #modal img { width: 100%; border-radius: 10px; margin-top: 14px; display: none; }
+  #modal small { display: block; margin-top: 12px; color: rgba(255,255,255,.6); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔐 刷臉門禁系統</h1>
+  <div><span id="clock"></span>
+    <a href="/admin" style="color:var(--muted);text-decoration:none;margin-left:18px">🔑 住戶管理</a></div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>即時影像</h2>
+    <img id="video" alt="Webcam">
+    <div id="camState" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>
+  </section>
+
+  <div style="display:flex; flex-direction:column; gap:20px;">
+    <section class="panel">
+      <h2>門的狀態</h2>
+      <div id="door" class="locked">
+        <div class="icon">🔒</div>
+        <div class="label">門已上鎖</div>
+        <div class="sub">請看鏡頭刷臉</div>
+      </div>
+      <div class="fails">
+        <span>連續失敗</span>
+        <div id="dots" style="display:flex; gap:6px;"></div>
+        <span id="failText" style="color:var(--muted)"></span>
+      </div>
+      <div class="line-state" id="lineState"></div>
+    </section>
+
+    <section class="panel">
+      <h2>進出紀錄</h2>
+      <table><tbody id="logs"><tr><td style="color:var(--muted)">尚無紀錄</td></tr></tbody></table>
+    </section>
+  </div>
+</main>
+
+<div id="overlay">
+  <div id="modal">
+    <div class="icon" id="mIcon"></div>
+    <h3 id="mTitle"></h3>
+    <p id="mMsg"></p>
+    <img id="mImg" alt="snapshot">
+    <small>點一下關閉</small>
+  </div>
+</div>
+
+<script>
+  // 每個分頁一個編號，定時回報「我還開著」；全部分頁關閉後伺服器就關鏡頭
+  const CID = Math.random().toString(36).slice(2);
+  document.getElementById("video").src = "/video_feed?cid=" + CID;
+  window.addEventListener("pagehide", () => navigator.sendBeacon("/api/leave?cid=" + CID));
+  // 分頁在背景太久，瀏覽器會放慢輪詢、鏡頭可能被關掉；切回來時重新接上影像
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) document.getElementById("video").src = "/video_feed?cid=" + CID + "&t=" + Date.now();
+  });
+
+  const ICON = { success: "✅", fail: "❌", alert: "🚨" };
+  const SHOW_SECONDS = { success: 2.5, fail: 3, alert: 6 };
+  let lastEventId = null, hideTimer = null;
+
+  function showModal(ev) {
+    const modal = document.getElementById("modal");
+    modal.className = ev.type;
+    document.getElementById("mIcon").textContent = ICON[ev.type];
+    document.getElementById("mTitle").textContent = ev.title;
+    document.getElementById("mMsg").textContent = ev.message + "（" + ev.time + "）";
+    const img = document.getElementById("mImg");
+    if (ev.snapshot) { img.src = ev.snapshot; img.style.display = "block"; }
+    else { img.style.display = "none"; }
+    document.getElementById("overlay").classList.add("show");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideModal, SHOW_SECONDS[ev.type] * 1000);
+    if (ev.type !== "success") beep(ev.type === "alert" ? 3 : 1);
+  }
+  function hideModal() { document.getElementById("overlay").classList.remove("show"); }
+  document.getElementById("overlay").onclick = hideModal;
+
+  // 失敗時的提示音（瀏覽器要先點過頁面一次才會出聲）
+  function beep(times) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < times; i++) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.value = 0.15;
+        o.start(ctx.currentTime + i * 0.3); o.stop(ctx.currentTime + i * 0.3 + 0.18);
+      }
+    } catch (e) {}
+  }
+
+  async function poll() {
+    try {
+      const s = await (await fetch("/api/status?cid=" + CID)).json();
+      document.getElementById("camState").innerHTML = s.camera_on
+        ? '<span style="color:#ef4444">●</span> 鏡頭使用中（關閉所有門禁網頁後會自動關閉鏡頭）'
+        : "○ 鏡頭啟動中…";
+      const door = document.getElementById("door");
+      if (s.door === "open") {
+        door.className = "open";
+        door.innerHTML = `<div class="icon">🔓</div><div class="label">門已開啟</div><div class="sub">歡迎 ${s.door_owner}</div>`;
+      } else if (s.challenge) {
+        door.className = "checking";
+        door.innerHTML = `<div class="icon">👁️</div><div class="label">活體驗證中</div>
+          <div class="sub">${s.challenge.text}（剩 ${Math.ceil(s.challenge.remaining)} 秒）</div>`;
+      } else {
+        door.className = "locked";
+        door.innerHTML = `<div class="icon">🔒</div><div class="label">門已上鎖</div><div class="sub">請看鏡頭刷臉</div>`;
+      }
+      let dots = "";
+      for (let i = 0; i < s.fail_limit; i++) dots += `<div class="dot ${i < s.fail_count ? "on" : ""}"></div>`;
+      document.getElementById("dots").innerHTML = dots;
+      document.getElementById("failText").textContent = `${s.fail_count} / ${s.fail_limit}`;
+      document.getElementById("lineState").textContent =
+        (s.line_ready ? "📱 LINE 推播：已設定" : "📱 LINE 推播：尚未設定 config.json（只會在網頁警告）") +
+        (s.admin_mode ? "　🛠 管理模式中（門禁判斷暫停）" : "");
+
+      if (s.event) {
+        if (lastEventId === null) lastEventId = s.event.id;      // 剛打開頁面，不顯示舊事件
+        else if (s.event.id !== lastEventId) {
+          lastEventId = s.event.id;
+          showModal(s.event);
+          loadLogs();
+        }
+      } else if (lastEventId === null) lastEventId = 0;
+    } catch (e) { /* 伺服器關掉時略過 */ }
+  }
+
+  async function loadLogs() {
+    try {
+      const rows = await (await fetch("/api/logs")).json();
+      if (!rows.length) return;
+      document.getElementById("logs").innerHTML = rows.map(r => {
+        const cls = r[3].startsWith("開門") ? "ok" : (r[3].includes("住戶") || r[3].includes("照片")) ? "info" : "bad";
+        return `<tr><td class="t">${r[0].slice(5)}</td><td>${r[1]}</td>
+                <td style="text-align:right"><span class="tag ${cls}">${r[3]}</span></td></tr>`;
+      }).join("");
+    } catch (e) {}
+  }
+
+  setInterval(poll, 400);
+  setInterval(() => document.getElementById("clock").textContent =
+    new Date().toLocaleString("zh-TW", { hour12: false }), 1000);
+  poll(); loadLogs();
+</script>
+</body>
+</html>
